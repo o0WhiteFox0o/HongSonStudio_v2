@@ -1,0 +1,6 @@
+{
+  "name": "LUMEN Studio - Chụp Ảnh & Quay Dựng Sự Kiện",
+  "description": "Website chuyên nghiệp cho studio quay phim, chụp ảnh sự kiện cao cấp với hệ thống đặt lịch hẹn trực tuyến và portfolio dự án cinematic.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
