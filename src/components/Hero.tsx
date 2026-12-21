@@ -1,5 +1,5 @@
 import React from 'react';
-import { PenTool, CreditCard, BookOpen, Monitor, Camera, Play } from 'lucide-react';
+import { PenTool, CreditCard, Monitor, Camera, Play } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
 import { HERO_IMAGE } from '../data/mockData';
 

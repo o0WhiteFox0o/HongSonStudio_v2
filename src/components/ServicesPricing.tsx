@@ -1,6 +1,7 @@
 import React from 'react';
 import { ServicePackage } from '../types';
 import { Check, ArrowRight, ShieldCheck, Zap } from 'lucide-react';
+import { formatVnd } from '../utils/format';
 
 interface ServicesPricingProps {
   packages: ServicePackage[];
@@ -8,10 +9,6 @@ interface ServicesPricingProps {
 }
 
 export const ServicesPricing: React.FC<ServicesPricingProps> = ({ packages, onSelectPackage }) => {
-  const formatVnd = (num: number) => {
-    return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(num);
-  };
-
   const categoryLabels: Record<string, string> = {
     branding: 'Logo & Nhận Diện',
     production: 'Phim & Ảnh Sự Kiện',

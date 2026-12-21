@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { ServicePackage, ServiceAddon, Booking, Project } from '../types';
 import { COMMON_ADDONS, SERVICE_PACKAGES, STUDIO_CONTACT } from '../data/mockData';
+import { formatVnd, parseTimeSlotToIcsRange } from '../utils/format';
 import {
   Check,
   Download,
@@ -15,13 +16,15 @@ interface BookingSystemProps {
   onBookingCreated?: (booking: Booking) => void;
   preselectedPackageId?: string;
   preselectedProject?: Project | null;
+  preselectedDomain?: string;
 }
 
 export const BookingSystem: React.FC<BookingSystemProps> = ({
   packages = SERVICE_PACKAGES,
   onBookingCreated,
   preselectedPackageId,
-  preselectedProject
+  preselectedProject,
+  preselectedDomain
 }) => {
   const [step, setStep] = useState<number>(1);
 
@@ -77,6 +80,12 @@ export const BookingSystem: React.FC<BookingSystemProps> = ({
   }, [preselectedProject, packages]);
 
   useEffect(() => {
+    if (preselectedDomain) {
+      setNotes(`Đăng ký tên miền "${preselectedDomain}" kèm gói Thiết Kế Website & Công Nghệ Số.`);
+    }
+  }, [preselectedDomain]);
+
+  useEffect(() => {
     if (!eventDate) return;
     setAvailability((prev) => ({ ...prev, loading: true }));
 
@@ -114,14 +123,14 @@ export const BookingSystem: React.FC<BookingSystemProps> = ({
   const addonsTotal = selectedAddons.reduce((sum, item) => sum + item.priceVnd, 0);
   const grandTotal = basePrice + addonsTotal;
 
-  const formatVnd = (num: number) => {
-    return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(num);
-  };
-
   const handleNextStep = () => {
     if (step === 2) {
       if (!eventDate) {
         setErrorMessage('Vui lòng chọn ngày hẹn hoặc ngày bấm máy.');
+        return;
+      }
+      if (!availability.loading && !availability.isAvailable) {
+        setErrorMessage('Ngày này đã kín toàn bộ 3 ekip chính. Vui lòng chọn ngày khác hoặc liên hệ hotline 0907 246 576.');
         return;
       }
       if (!location.trim()) {
@@ -191,8 +200,10 @@ export const BookingSystem: React.FC<BookingSystemProps> = ({
 
   const downloadCalendarFile = () => {
     if (!submittedBooking) return;
-    const startTime = `${submittedBooking.eventDate.replace(/-/g, '')}T080000`;
-    const endTime = `${submittedBooking.eventDate.replace(/-/g, '')}T180000`;
+    const dateCompact = submittedBooking.eventDate.replace(/-/g, '');
+    const { start, end } = parseTimeSlotToIcsRange(submittedBooking.timeSlot);
+    const startTime = `${dateCompact}T${start}`;
+    const endTime = `${dateCompact}T${end}`;
 
     const icsContent = [
       'BEGIN:VCALENDAR',
@@ -219,6 +230,7 @@ export const BookingSystem: React.FC<BookingSystemProps> = ({
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   const categoryLabels: Record<string, string> = {
@@ -332,6 +344,13 @@ export const BookingSystem: React.FC<BookingSystemProps> = ({
               <button
                 onClick={() => {
                   setSubmittedBooking(null);
+                  setSelectedAddons([]);
+                  setClientName('');
+                  setPhone('');
+                  setEmail('');
+                  setOrganization('');
+                  setNotes('');
+                  setErrorMessage('');
                   setStep(1);
                 }}
                 className="py-3 px-4 bg-[#E31E24] hover:bg-[#c8181e] text-white font-display font-bold text-xs uppercase rounded transition-colors"

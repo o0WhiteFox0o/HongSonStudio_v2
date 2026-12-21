@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Project } from '../types';
 import {
   Film,
@@ -53,6 +53,35 @@ export const Portfolio: React.FC<PortfolioProps> = ({ projects, onBookSimilar })
     setActiveProject(null);
     setIsPlayingVideo(false);
   };
+
+  useEffect(() => {
+    if (!activeProject) return;
+
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        closeProjectModal();
+      } else if (!isPlayingVideo && activeProject.galleryImages.length > 1) {
+        if (e.key === 'ArrowLeft') {
+          setActivePhotoIndex((prev) =>
+            prev === 0 ? activeProject.galleryImages.length - 1 : prev - 1
+          );
+        } else if (e.key === 'ArrowRight') {
+          setActivePhotoIndex((prev) =>
+            prev === activeProject.galleryImages.length - 1 ? 0 : prev + 1
+          );
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [activeProject, isPlayingVideo]);
 
   return (
     <section id="portfolio" className="py-16 lg:py-24 border-b border-zinc-200 bg-white">
@@ -147,14 +176,24 @@ export const Portfolio: React.FC<PortfolioProps> = ({ projects, onBookSimilar })
             return (
               <div
                 key={project.id}
+                role="button"
+                tabIndex={0}
                 onClick={() => openProjectModal(project)}
-                className={`${colSpan} group cursor-pointer relative bg-[#FAFAFA] border border-zinc-200 rounded-xl overflow-hidden hover:border-[#E31E24] transition-all duration-300 flex flex-col justify-between`}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    openProjectModal(project);
+                  }
+                }}
+                className={`${colSpan} group cursor-pointer relative bg-[#FAFAFA] border border-zinc-200 rounded-xl overflow-hidden hover:border-[#E31E24] transition-all duration-300 flex flex-col justify-between focus:outline-none focus-visible:ring-2 focus-visible:ring-[#E31E24]`}
               >
                 {/* Media Viewport */}
                 <div className="relative aspect-[16/10] w-full overflow-hidden bg-zinc-900">
                   <img
                     src={project.coverImage}
                     alt={project.title}
+                    loading="lazy"
+                    decoding="async"
                     referrerPolicy="no-referrer"
                     className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-500 ease-out"
                   />
@@ -245,7 +284,12 @@ export const Portfolio: React.FC<PortfolioProps> = ({ projects, onBookSimilar })
 
       {/* Fullscreen Lightbox Modal */}
       {activeProject && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-[#111111]/90 backdrop-blur-md overflow-y-auto">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-[#111111]/90 backdrop-blur-md overflow-y-auto"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) closeProjectModal();
+          }}
+        >
           <div className="relative w-full max-w-5xl bg-white border border-zinc-200 rounded-xl overflow-hidden shadow-2xl my-auto">
             <div className="flex items-center justify-between px-6 py-4 border-b border-zinc-200 bg-[#FAFAFA]">
               <div className="flex items-center gap-3">
@@ -271,31 +315,41 @@ export const Portfolio: React.FC<PortfolioProps> = ({ projects, onBookSimilar })
               {/* Media Viewer */}
               <div className="relative aspect-[16/9] w-full rounded-lg overflow-hidden bg-[#111111] border border-zinc-200">
                 {isPlayingVideo ? (
-                  <div className="w-full h-full flex flex-col items-center justify-center bg-[#111111] relative">
-                    <img
-                      src={activeProject.coverImage}
-                      alt={activeProject.title}
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover opacity-30"
+                  activeProject.videoUrl ? (
+                    <iframe
+                      src={activeProject.videoUrl}
+                      title={activeProject.title}
+                      className="w-full h-full border-0"
+                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                      allowFullScreen
                     />
-                    <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center">
-                      <div className="w-16 h-16 rounded-full bg-[#E31E24] text-white flex items-center justify-center mb-4">
-                        <Play className="w-8 h-8 fill-white" />
+                  ) : (
+                    <div className="w-full h-full flex flex-col items-center justify-center bg-[#111111] relative">
+                      <img
+                        src={activeProject.coverImage}
+                        alt={activeProject.title}
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover opacity-30"
+                      />
+                      <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center">
+                        <div className="w-16 h-16 rounded-full bg-[#E31E24] text-white flex items-center justify-center mb-4">
+                          <Play className="w-8 h-8 fill-white" />
+                        </div>
+                        <div className="text-lg font-display font-bold text-white mb-2">
+                          Bản Phim 4K Cinema — Liên Hệ Xem Full Master
+                        </div>
+                        <p className="text-xs text-zinc-300 max-w-md mb-4">
+                          Video gốc chuẩn Rec.709 &amp; DCI-P3 10-bit được Hồng Sơn Studio gửi link riêng theo yêu cầu bảo mật của đối tác.
+                        </p>
+                        <button
+                          onClick={() => setIsPlayingVideo(false)}
+                          className="px-4 py-2 bg-white text-[#111111] text-xs font-semibold rounded hover:bg-zinc-200 transition-colors"
+                        >
+                          Chuyển về xem Bộ Ảnh Dự Án
+                        </button>
                       </div>
-                      <div className="text-lg font-display font-bold text-white mb-2">
-                        Đang phát Phim Dự Án 4K Cinema
-                      </div>
-                      <p className="text-xs text-zinc-300 max-w-md mb-4">
-                        Mastering màu sắc chuẩn Rec.709 &amp; DCI-P3 10-bit bởi đội ngũ hậu kỳ Hồng Sơn Studio.
-                      </p>
-                      <button
-                        onClick={() => setIsPlayingVideo(false)}
-                        className="px-4 py-2 bg-white text-[#111111] text-xs font-semibold rounded hover:bg-zinc-200 transition-colors"
-                      >
-                        Chuyển về xem Bộ Ảnh Dự Án
-                      </button>
                     </div>
-                  </div>
+                  )
                 ) : (
                   <div className="w-full h-full relative">
                     <img

@@ -1,8 +1,13 @@
 import React from 'react';
 import { CLIENT_REVIEWS } from '../data/mockData';
+import type { ClientReview } from '../types';
 import { Star } from 'lucide-react';
 
-export const Testimonials: React.FC = () => {
+interface TestimonialsProps {
+  reviews?: ClientReview[];
+}
+
+export const Testimonials: React.FC<TestimonialsProps> = ({ reviews = CLIENT_REVIEWS }) => {
   return (
     <section className="py-16 lg:py-24 bg-[#FAFAFA]">
       <div className="max-w-7xl mx-auto px-6">
@@ -21,7 +26,7 @@ export const Testimonials: React.FC = () => {
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {CLIENT_REVIEWS.map((rev) => (
+          {reviews.map((rev) => (
             <div
               key={rev.id}
               className="bg-white border border-zinc-200 border-t-[3px] border-t-[#111111] rounded-xl p-6 flex flex-col justify-between"

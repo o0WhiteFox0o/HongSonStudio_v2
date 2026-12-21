@@ -1,14 +1,22 @@
 import React, { useState } from 'react';
-import { Menu, X } from 'lucide-react';
+import { Menu, X, Globe } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
 
 interface NavbarProps {
   activeTab: string;
-  setActiveTab: (tab: string) => void;
+  currentView: 'studio' | 'digital';
+  onNavigateSection: (id: string) => void;
+  onOpenDigitalServices: () => void;
   onOpenBooking: () => void;
 }
 
-export const Navbar: React.FC<NavbarProps> = ({ activeTab, setActiveTab, onOpenBooking }) => {
+export const Navbar: React.FC<NavbarProps> = ({
+  activeTab,
+  currentView,
+  onNavigateSection,
+  onOpenDigitalServices,
+  onOpenBooking
+}) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const navLinks = [
@@ -20,22 +28,19 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, setActiveTab, onOpenB
   ];
 
   const handleNavClick = (id: string) => {
-    setActiveTab(id);
     setMobileMenuOpen(false);
-    if (id === 'hero') {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-      return;
-    }
-    const el = document.getElementById(id);
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth' });
-    }
+    onNavigateSection(id);
+  };
+
+  const handleDigitalClick = () => {
+    setMobileMenuOpen(false);
+    onOpenDigitalServices();
   };
 
   return (
     <header className="sticky top-0 z-50 bg-[#FAFAFA]/95 backdrop-blur-md border-b border-zinc-200">
       <div className="max-w-7xl mx-auto px-6 py-3.5 flex items-center justify-between gap-8">
-        {/* Zone 1: Brand wordmark + S mark (1-line clean lockup) */}
+        {/* Zone 1: Brand wordmark + S mark */}
         <button
           onClick={() => handleNavClick('hero')}
           className="shrink-0 whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#E31E24] rounded"
@@ -44,10 +49,10 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, setActiveTab, onOpenB
           <BrandLogo variant="light" size="sm" />
         </button>
 
-        {/* Zone 2: 5 concise single-line text nav links matching mockup */}
+        {/* Zone 2: 5 concise single-line text nav links */}
         <nav className="hidden md:flex items-center gap-7 text-xs font-display font-bold tracking-wider">
           {navLinks.map((link) => {
-            const isActive = activeTab === link.id;
+            const isActive = currentView === 'studio' && activeTab === link.id;
             return (
               <button
                 key={link.id}
@@ -64,11 +69,23 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, setActiveTab, onOpenB
           })}
         </nav>
 
-        {/* Zone 3: 1 primary CTA button */}
-        <div className="hidden sm:flex items-center shrink-0">
+        {/* Zone 3: Digital Services (Domain/Hosting/VPS) + Primary CTA */}
+        <div className="hidden sm:flex items-center gap-2.5 shrink-0">
+          <button
+            type="button"
+            onClick={handleDigitalClick}
+            className={`px-3.5 py-2.5 text-xs font-display font-bold tracking-wider uppercase rounded transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 border ${
+              currentView === 'digital'
+                ? 'bg-[#111111] text-white border-[#111111]'
+                : 'bg-white text-[#111111] border-zinc-300 hover:border-[#111111]'
+            }`}
+          >
+            <Globe className={`w-3.5 h-3.5 ${currentView === 'digital' ? 'text-[#E31E24]' : 'text-[#E31E24]'}`} />
+            <span>DỊCH VỤ SỐ</span>
+          </button>
           <button
             onClick={() => {
-              setActiveTab('booking');
+              setMobileMenuOpen(false);
               onOpenBooking();
             }}
             className="px-5 py-2.5 text-xs font-display font-bold tracking-wider uppercase text-white bg-[#E31E24] rounded hover:bg-[#c8181e] transition-colors whitespace-nowrap shrink-0"
@@ -81,7 +98,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, setActiveTab, onOpenB
         <div className="flex md:hidden items-center gap-2.5">
           <button
             onClick={() => {
-              setActiveTab('booking');
+              setMobileMenuOpen(false);
               onOpenBooking();
             }}
             className="px-3.5 py-2 text-[11px] font-display font-bold uppercase text-white bg-[#E31E24] rounded whitespace-nowrap"
@@ -106,16 +123,27 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, setActiveTab, onOpenB
               key={link.id}
               onClick={() => handleNavClick(link.id)}
               className={`block w-full text-left py-2.5 text-xs font-display font-bold tracking-wider ${
-                activeTab === link.id ? 'text-[#E31E24]' : 'text-[#111111]'
+                currentView === 'studio' && activeTab === link.id ? 'text-[#E31E24]' : 'text-[#111111]'
               }`}
             >
               {link.label}
             </button>
           ))}
-          <div className="pt-2">
+          <div className="pt-2 space-y-2">
+            <button
+              type="button"
+              onClick={handleDigitalClick}
+              className={`w-full py-2.5 text-center text-xs font-display font-bold uppercase rounded flex items-center justify-center gap-1.5 border ${
+                currentView === 'digital'
+                  ? 'bg-[#111111] text-white border-[#111111]'
+                  : 'bg-zinc-100 text-[#111111] border-zinc-300'
+              }`}
+            >
+              <Globe className="w-3.5 h-3.5 text-[#E31E24]" />
+              <span>DỊCH VỤ SỐ (TÊN MIỀN · HOSTING · VPS)</span>
+            </button>
             <button
               onClick={() => {
-                setActiveTab('booking');
                 setMobileMenuOpen(false);
                 onOpenBooking();
               }}

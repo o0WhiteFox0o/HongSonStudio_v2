@@ -1,6 +1,5 @@
 {
-  "name": "LUMEN Studio - Chụp Ảnh & Quay Dựng Sự Kiện",
-  "description": "Website chuyên nghiệp cho studio quay phim, chụp ảnh sự kiện cao cấp với hệ thống đặt lịch hẹn trực tuyến và portfolio dự án cinematic.",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "name": "Hồng Sơn Studio - Sáng Tạo Để Khác Biệt",
+  "description": "Website chính thức của Hồng Sơn Studio — Thiết kế Logo, Nhận diện thương hiệu, Quay phim chụp ảnh sự kiện 4K & Phát triển Website chuyên nghiệp tại Cần Thơ, An Giang và toàn quốc.",
+  "requestFramePermissions": []
 }

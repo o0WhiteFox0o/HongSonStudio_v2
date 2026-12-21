@@ -1,7 +1,12 @@
 import React, { useState } from 'react';
 import { GEAR_INVENTORY } from '../data/mockData';
+import type { GearItem } from '../types';
 
-export const EquipmentGear: React.FC = () => {
+interface EquipmentGearProps {
+  gear?: GearItem[];
+}
+
+export const EquipmentGear: React.FC<EquipmentGearProps> = ({ gear = GEAR_INVENTORY }) => {
   const [activeCategory, setActiveCategory] = useState<string>('all');
 
   const categories = [
@@ -14,7 +19,7 @@ export const EquipmentGear: React.FC = () => {
     { id: 'audio', label: 'Âm Thanh' }
   ];
 
-  const filteredGear = GEAR_INVENTORY.filter((item) => {
+  const filteredGear = gear.filter((item) => {
     return activeCategory === 'all' || item.category === activeCategory;
   });
 

@@ -1,12 +1,12 @@
-import type { Project, ServicePackage, ServiceAddon, GearItem, ClientReview, Booking } from '../types/index.ts';
+import type { Project, ServicePackage, ServiceAddon, GearItem, ClientReview, Booking, DigitalServicePlan } from '../types/index.ts';
 
-export const HERO_IMAGE = '/src/assets/images/hero_cinematic_production_1794411790665.jpg';
-export const WEDDING_IMAGE = '/src/assets/images/wedding_cinematic_story_1794411791166.jpg';
-export const CORPORATE_IMAGE = '/src/assets/images/corporate_gala_stage_1794411792875.jpg';
-export const CONCERT_IMAGE = '/src/assets/images/music_concert_festival_1794411793325.jpg';
-export const FASHION_IMAGE = '/src/assets/images/studio_concept_editorial_1794411793182.jpg';
-export const BRAND_IMAGE = '/src/assets/images/brand_identity_showcase_1794929950090.jpg';
-export const WEB_IMAGE = '/src/assets/images/digital_web_design_studio_1794929950780.jpg';
+export const HERO_IMAGE = '/assets/images/hero_cinematic_production_1794411790665.jpg';
+export const WEDDING_IMAGE = '/assets/images/wedding_cinematic_story_1794411791166.jpg';
+export const CORPORATE_IMAGE = '/assets/images/corporate_gala_stage_1794411792875.jpg';
+export const CONCERT_IMAGE = '/assets/images/music_concert_festival_1794411793325.jpg';
+export const FASHION_IMAGE = '/assets/images/studio_concept_editorial_1794411793182.jpg';
+export const BRAND_IMAGE = '/assets/images/brand_identity_showcase_1794929950090.jpg';
+export const WEB_IMAGE = '/assets/images/digital_web_design_studio_1794929950780.jpg';
 
 export const STUDIO_CONTACT = {
   brandName: 'Hồng Sơn Studio',
@@ -15,6 +15,7 @@ export const STUDIO_CONTACT = {
   phones: ['0907 246 576', '0778 766 655'],
   email: 'Nhsonstudio@gmail.com',
   website: 'www.hongsonstudio.com',
+  customerPortalUrl: 'https://services.hongsonstudio.com/customer',
   branches: [
     { city: 'Cần Thơ', address: '162 Phạm Ngũ Lão, Ninh Kiều, CT' },
     { city: 'An Giang', address: '212 Thục Phán, Long Xuyên, AG' }
@@ -543,5 +544,187 @@ export const CLIENT_REVIEWS: ClientReview[] = [
     rating: 5,
     comment: 'Ekip Hồng Sơn Studio cực kỳ nhiệt tình và tinh tế. Xem lại thước phim phóng sự cưới mà gia đình hai bên đều xúc động vì mọi khoảnh khắc tự nhiên đều được giữ lại trọn vẹn.',
     projectTitle: 'The Eternal Vow Wedding'
+  }
+];
+
+export const DIGITAL_SERVICE_PLANS: DigitalServicePlan[] = [
+  // Cloud Hosting
+  {
+    id: 'hs-host-starter',
+    category: 'hosting',
+    name: 'Cloud Hosting Starter',
+    tagline: 'Phù hợp website giới thiệu, portfolio cá nhân & landing page tốc độ cao.',
+    priceMonthlyVnd: 32340,
+    specs: [
+      { label: 'Dung lượng NVMe', value: '5 GB SSD NVMe' },
+      { label: 'Băng thông', value: 'Không giới hạn' },
+      { label: 'Website hỗ trợ', value: '02 Website' },
+      { label: 'SSL & Backup', value: 'Miễn phí SSL · Backup hàng tuần' }
+    ],
+    features: [
+      'LiteSpeed Web Server + LSCache tăng tốc gấp 5 lần',
+      'Miễn phí chứng chỉ bảo mật Let\'s Encrypt SSL',
+      'Quét mã độc Imunify360 tự động 24/7',
+      'Hỗ trợ kỹ thuật chuyển dữ liệu miễn phí'
+    ]
+  },
+  {
+    id: 'hs-host-business',
+    category: 'hosting',
+    name: 'Cloud Hosting Business',
+    tagline: 'Tối ưu cho website doanh nghiệp, bán hàng WordPress / React chuyên nghiệp.',
+    priceMonthlyVnd: 79000,
+    popular: true,
+    specs: [
+      { label: 'Dung lượng NVMe', value: '20 GB SSD NVMe' },
+      { label: 'Băng thông', value: 'Không giới hạn' },
+      { label: 'Website hỗ trợ', value: '10 Website' },
+      { label: 'SSL & Backup', value: 'Miễn phí SSL · Backup mỗi ngày' }
+    ],
+    features: [
+      'Tài nguyên CPU/RAM độc lập, chịu tải cao giờ cao điểm',
+      'Tự động sao lưu hàng ngày (khôi phục 1 click)',
+      'Hỗ trợ Node.js, PHP 8.x, Redis Object Cache',
+      'Đội ngũ Hồng Sơn Studio hỗ trợ cài đặt & tối ưu tốc độ'
+    ]
+  },
+  {
+    id: 'hs-host-pro',
+    category: 'hosting',
+    name: 'Cloud Hosting Turbo Pro',
+    tagline: 'Hiệu năng tối đa cho hệ thống thương mại điện tử và đa thương hiệu.',
+    priceMonthlyVnd: 159000,
+    specs: [
+      { label: 'Dung lượng NVMe', value: '50 GB SSD NVMe' },
+      { label: 'Băng thông', value: 'Không giới hạn' },
+      { label: 'Website hỗ trợ', value: 'Không giới hạn' },
+      { label: 'SSL & Backup', value: 'Miễn phí SSL · Backup mỗi ngày' }
+    ],
+    features: [
+      'Ổ cứng Enterprise NVMe RAID-10 siêu tốc',
+      'Tường lửa WAF chống DDoS tầng ứng dụng',
+      'Cài đặt & giám sát Uptime 99.99% ưu tiên',
+      'Xuất hóa đơn VAT đầy đủ (MST 1602163557)'
+    ]
+  },
+
+  // Email Doanh Nghiệp
+  {
+    id: 'hs-mail-basic',
+    category: 'email',
+    name: 'Email Doanh Nghiệp Basic',
+    tagline: 'Khởi đầu chuyên nghiệp với địa chỉ email theo tên miền riêng @tencongty.vn.',
+    priceMonthlyVnd: 32340,
+    specs: [
+      { label: 'Số lượng tài khoản', value: '05 Hộp thư' },
+      { label: 'Dung lượng lưu trữ', value: '25 GB (5 GB / user)' },
+      { label: 'Tên miền gắn kèm', value: '01 Tên miền riêng' },
+      { label: 'Bảo mật', value: 'SPF / DKIM / DMARC chuẩn' }
+    ],
+    features: [
+      'Tỷ lệ vào Inbox > 99%, IP sạch chuyên biệt',
+      'Giao diện Webmail hiện đại, đồng bộ Outlook / Mobile',
+      'Bộ lọc chống Spam & Virus đa lớp theo thời gian thực',
+      'Hồng Sơn Studio cấu hình DNS bản ghi chuẩn miễn phí'
+    ]
+  },
+  {
+    id: 'hs-mail-pro',
+    category: 'email',
+    name: 'Email Doanh Nghiệp Pro',
+    tagline: 'Dành cho công ty đang mở rộng đội ngũ kinh doanh, chăm sóc khách hàng.',
+    priceMonthlyVnd: 99000,
+    popular: true,
+    specs: [
+      { label: 'Số lượng tài khoản', value: '20 Hộp thư' },
+      { label: 'Dung lượng lưu trữ', value: '200 GB (10 GB / user)' },
+      { label: 'Tên miền gắn kèm', value: '03 Tên miền riêng' },
+      { label: 'Quản trị', value: 'Admin Console phân quyền' }
+    ],
+    features: [
+      'Gửi nhận email tốc độ cao, không giới hạn lưu lượng',
+      'Kiểm soát & lưu trữ bản sao email nội bộ (Archive)',
+      'Hỗ trợ bảo mật đăng nhập 2 lớp (2FA)',
+      'Hỗ trợ kỹ thuật trực tiếp qua Zalo / Hotline 24/7'
+    ]
+  },
+  {
+    id: 'hs-mail-enterprise',
+    category: 'email',
+    name: 'Email Enterprise Unlimited',
+    tagline: 'Giải pháp thư tín quy mô lớn với dung lượng dồi dào và SLA cam kết.',
+    priceMonthlyVnd: 249000,
+    specs: [
+      { label: 'Số lượng tài khoản', value: '50 Hộp thư' },
+      { label: 'Dung lượng lưu trữ', value: '1 TB tổng hợp' },
+      { label: 'Tên miền gắn kèm', value: 'Không giới hạn' },
+      { label: 'Cam kết', value: 'SLA Uptime 99.99%' }
+    ],
+    features: [
+      'Tích hợp lịch họp, danh bạ chung & kho tài liệu nhóm',
+      'Giám sát luồng thư gửi đi tránh rơi vào blacklist',
+      'Chuyển đổi dữ liệu từ hệ thống mail cũ miễn phí',
+      'Hợp đồng & hóa đơn VAT điện tử đầy đủ'
+    ]
+  },
+
+  // Cloud VPS
+  {
+    id: 'hs-vps-01',
+    category: 'vps',
+    name: 'Cloud VPS Starter',
+    tagline: 'Máy chủ ảo toàn quyền root, lý tưởng để chạy Web App, Node.js, Docker.',
+    priceMonthlyVnd: 83930,
+    specs: [
+      { label: 'CPU', value: '1 vCore Intel Xeon' },
+      { label: 'RAM', value: '2 GB DDR4' },
+      { label: 'Ổ cứng', value: '30 GB SSD NVMe' },
+      { label: 'IP & Băng thông', value: '01 IPv4 riêng · Không giới hạn' }
+    ],
+    features: [
+      'Khởi tạo tự động trong 60 giây, hỗ trợ Ubuntu / AlmaLinux',
+      'Toàn quyền quản trị SSH Root & cài đặt Docker / aaPanel',
+      'Hạ tầng Cloud Datacenter Tier III tại Việt Nam',
+      'Nâng cấp CPU / RAM / Ổ cứng không làm gián đoạn dịch vụ'
+    ]
+  },
+  {
+    id: 'hs-vps-02',
+    category: 'vps',
+    name: 'Cloud VPS Business',
+    tagline: 'Cân bằng hoàn hảo hiệu năng & chi phí cho nhiều website, CRM, API.',
+    priceMonthlyVnd: 199000,
+    popular: true,
+    specs: [
+      { label: 'CPU', value: '2 vCore Intel Xeon' },
+      { label: 'RAM', value: '4 GB DDR4' },
+      { label: 'Ổ cứng', value: '60 GB SSD NVMe' },
+      { label: 'IP & Băng thông', value: '01 IPv4 riêng · 1 Gbps' }
+    ],
+    features: [
+      'Hỗ trợ cài sẵn aaPanel / Nginx / Docker / SSL miễn phí',
+      'Snapshot sao lưu nhanh trước mỗi lần nâng cấp hệ thống',
+      'Tường lửa chống DDoS tiêu chuẩn doanh nghiệp',
+      'Hỗ trợ giám sát & bảo trì bởi kỹ sư Hồng Sơn Studio'
+    ]
+  },
+  {
+    id: 'hs-vps-03',
+    category: 'vps',
+    name: 'Cloud VPS Performance',
+    tagline: 'Sức mạnh xử lý cao cho hệ thống lưu lượng lớn, ERP & đa container.',
+    priceMonthlyVnd: 399000,
+    specs: [
+      { label: 'CPU', value: '4 vCore Intel Xeon' },
+      { label: 'RAM', value: '8 GB DDR4' },
+      { label: 'Ổ cứng', value: '120 GB SSD NVMe' },
+      { label: 'IP & Băng thông', value: '01 IPv4 riêng · 1 Gbps' }
+    ],
+    features: [
+      'Lưu trữ phân tán NVMe tốc độ đọc ghi siêu cao',
+      'Backup tự động định kỳ & khôi phục tức thì',
+      'Tối ưu sẵn cho hệ thống Node.js, Next.js, Laravel, Docker',
+      'Kỹ sư đồng hành trực tiếp 24/7'
+    ]
   }
 ];

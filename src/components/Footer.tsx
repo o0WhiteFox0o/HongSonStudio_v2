@@ -1,9 +1,13 @@
 import React from 'react';
-import { Phone, Mail, Globe, MapPin, FileText } from 'lucide-react';
+import { Phone, Mail, Globe, MapPin, FileText, Server } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
 import { STUDIO_CONTACT } from '../data/mockData';
 
-export const Footer: React.FC = () => {
+interface FooterProps {
+  onOpenDigitalServices?: () => void;
+}
+
+export const Footer: React.FC<FooterProps> = ({ onOpenDigitalServices }) => {
   return (
     <footer className="bg-[#111111] text-zinc-300 text-xs py-14 border-t-4 border-t-[#E31E24]">
       <div className="max-w-7xl mx-auto px-6">
@@ -48,6 +52,17 @@ export const Footer: React.FC = () => {
                 {STUDIO_CONTACT.website}
               </a>
             </div>
+
+            <div className="flex items-center gap-2.5 text-zinc-300">
+              <Server className="w-4 h-4 text-[#E31E24] shrink-0" />
+              <button
+                type="button"
+                onClick={onOpenDigitalServices}
+                className="hover:text-white transition-colors font-semibold text-left"
+              >
+                Dịch Vụ Số (Tên Miền · Hosting · Cloud VPS)
+              </button>
+            </div>
           </div>
 
           {/* Branch Offices from Business Card */}
@@ -87,6 +102,14 @@ export const Footer: React.FC = () => {
             <a href="#portfolio" className="hover:text-white transition-colors">Dự Án</a>
             <span>·</span>
             <a href="#booking" className="hover:text-white transition-colors">Đặt Lịch</a>
+            <span>·</span>
+            <button
+              type="button"
+              onClick={onOpenDigitalServices}
+              className="hover:text-white transition-colors"
+            >
+              Dịch Vụ Số
+            </button>
           </div>
         </div>
       </div>

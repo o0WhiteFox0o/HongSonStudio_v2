@@ -15,6 +15,7 @@ export interface Project {
   coverImage: string;
   galleryImages: string[];
   videoDuration?: string;
+  videoUrl?: string;
   description: string;
   creativeConcept: string;
   deliverables: string[];
@@ -107,4 +108,17 @@ export interface ClientReview {
   rating: number;
   comment: string;
   projectTitle: string;
+}
+
+export type DigitalServiceCategory = 'hosting' | 'email' | 'vps';
+
+export interface DigitalServicePlan {
+  id: string;
+  category: DigitalServiceCategory;
+  name: string;
+  tagline: string;
+  priceMonthlyVnd: number;
+  popular?: boolean;
+  specs: { label: string; value: string }[];
+  features: string[];
 }
