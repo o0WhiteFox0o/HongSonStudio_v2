@@ -14,5 +14,6 @@ COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/server.ts ./server.ts
 COPY --from=builder /app/src/data ./src/data
 COPY --from=builder /app/src/types ./src/types
+COPY --from=builder /app/src/server ./src/server
 EXPOSE 3000
 CMD ["npm", "start"]

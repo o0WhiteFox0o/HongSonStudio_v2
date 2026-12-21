@@ -63,8 +63,37 @@ export interface ServicePackage {
 
 export type BookingStatus = 'pending' | 'confirmed' | 'in_progress' | 'completed' | 'cancelled';
 
+export type PaymentStatus = 'unpaid' | 'customer_paid' | 'paid';
+
+export interface DomainRegistrantInfo {
+  type: 'individual' | 'organization';
+  idNumber?: string;
+  birthDate?: string;
+  gender?: 'M' | 'F';
+  address?: string;
+  city?: string;
+}
+
+export interface InetProvisionInfo {
+  status: 'not_started' | 'processing' | 'success' | 'failed';
+  orderId?: string;
+  domainName?: string;
+  quotedResellerPriceVnd?: number;
+  message?: string;
+  provisionedAt?: string;
+}
+
+export interface PaymentConfig {
+  enabled: boolean;
+  bankId: string;
+  accountNo: string;
+  accountName: string;
+  template: string;
+}
+
 export interface Booking {
   id: string;
+  orderCategory?: 'studio' | 'digital';
   clientName: string;
   phone: string;
   email: string;
@@ -72,6 +101,8 @@ export interface Booking {
   eventType: string;
   packageId: string;
   packageName: string;
+  domainName?: string;
+  billingMonths?: number;
   eventDate: string;
   timeSlot: string;
   location: string;
@@ -81,6 +112,11 @@ export interface Booking {
   totalPriceVnd: number;
   notes?: string;
   status: BookingStatus;
+  paymentStatus?: PaymentStatus;
+  paymentClaimedAt?: string;
+  paidAt?: string;
+  domainRegistrant?: DomainRegistrantInfo;
+  inetProvision?: InetProvisionInfo;
   createdAt: string;
   crewAssigned?: {
     dp?: string;

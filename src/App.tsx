@@ -11,7 +11,7 @@ import { ScheduleManager } from './components/ScheduleManager';
 import { EquipmentGear } from './components/EquipmentGear';
 import { Testimonials } from './components/Testimonials';
 import { Footer } from './components/Footer';
-import { Project, ServicePackage, Booking, BookingStatus, GearItem, ClientReview } from './types';
+import { Project, ServicePackage, Booking, BookingStatus, PaymentStatus, DomainRegistrantInfo, GearItem, ClientReview } from './types';
 import {
   PROJECTS,
   SERVICE_PACKAGES,
@@ -108,33 +108,36 @@ export default function App() {
       .catch(() => {});
   }, []);
 
+  const fetchBookings = useCallback(
+    async (token: string) => {
+      try {
+        const res = await fetch('/api/bookings', {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        if (res.status === 401) {
+          setAdminToken(null);
+          try {
+            sessionStorage.removeItem(ADMIN_TOKEN_KEY);
+          } catch {}
+          return;
+        }
+        const json = await res.json();
+        if (json && json.success && Array.isArray(json.data)) {
+          setBookings(json.data);
+        }
+      } catch {}
+    },
+    []
+  );
+
   // Fetch protected bookings when adminToken is present
   useEffect(() => {
     if (!adminToken) {
       setBookings([]);
       return;
     }
-
-    fetch('/api/bookings', {
-      headers: { Authorization: `Bearer ${adminToken}` }
-    })
-      .then((res) => {
-        if (res.status === 401) {
-          setAdminToken(null);
-          try {
-            sessionStorage.removeItem(ADMIN_TOKEN_KEY);
-          } catch {}
-          return null;
-        }
-        return res.json();
-      })
-      .then((res) => {
-        if (res && res.success && Array.isArray(res.data)) {
-          setBookings(res.data);
-        }
-      })
-      .catch(() => {});
-  }, [adminToken]);
+    void fetchBookings(adminToken);
+  }, [adminToken, fetchBookings]);
 
   // Sync browser back/forward navigation between / and /dich-vu-so
   useEffect(() => {
@@ -319,6 +322,94 @@ export default function App() {
     }
   };
 
+  const handleUpdatePaymentStatus = async (id: string, paymentStatus: PaymentStatus) => {
+    if (!adminToken) return;
+    try {
+      const res = await fetch(`/api/bookings/${id}/payment`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${adminToken}`
+        },
+        body: JSON.stringify({ paymentStatus })
+      });
+      const data = await res.json();
+      if (data.success && data.data) {
+        setBookings((prev) => prev.map((b) => (b.id === id ? data.data : b)));
+        showToast(`Đã cập nhật thanh toán cho đơn ${id}`);
+      } else {
+        showToast(data.message || 'Không thể cập nhật trạng thái thanh toán');
+      }
+    } catch {
+      showToast('Lỗi kết nối máy chủ khi cập nhật thanh toán');
+    }
+  };
+
+  const handleDeleteBooking = async (id: string) => {
+    if (!adminToken) return;
+    try {
+      const res = await fetch(`/api/bookings/${id}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${adminToken}` }
+      });
+      const data = await res.json();
+      if (data.success) {
+        setBookings((prev) => prev.filter((b) => b.id !== id));
+        showToast(data.message || `Đã xoá hồ sơ ${id}`);
+      } else {
+        showToast(data.message || 'Không thể xoá hồ sơ');
+      }
+    } catch {
+      showToast('Lỗi kết nối máy chủ khi xoá hồ sơ');
+    }
+  };
+
+  const handleRefreshBookings = async () => {
+    if (!adminToken) return;
+    await fetchBookings(adminToken);
+    showToast('Đã làm mới danh sách đơn hàng');
+  };
+
+  const handleGetInetQuote = async (domain: string) => {
+    if (!adminToken) return { success: false, message: 'Chưa đăng nhập quản trị.' };
+    try {
+      const res = await fetch(`/api/admin/inet/quote?domain=${encodeURIComponent(domain)}&period=1`, {
+        headers: { Authorization: `Bearer ${adminToken}` }
+      });
+      return await res.json();
+    } catch {
+      return { success: false, message: 'Lỗi kết nối máy chủ khi lấy báo giá iNET.' };
+    }
+  };
+
+  const handleProvisionInet = async (id: string, domainRegistrant?: DomainRegistrantInfo) => {
+    if (!adminToken) return { success: false, message: 'Chưa đăng nhập quản trị.' };
+    try {
+      const res = await fetch(`/api/admin/orders/${encodeURIComponent(id)}/provision-inet`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${adminToken}`
+        },
+        body: JSON.stringify({ domainRegistrant })
+      });
+      const data = await res.json();
+      if (data.data) {
+        setBookings((prev) => prev.map((b) => (b.id === id ? data.data : b)));
+      }
+      if (data.success) {
+        showToast(data.message || `Kích hoạt iNET thành công cho đơn ${id}`);
+      } else {
+        showToast(data.message || 'Kích hoạt iNET chưa thành công');
+      }
+      return data;
+    } catch {
+      const msg = 'Lỗi kết nối máy chủ khi kích hoạt iNET.';
+      showToast(msg);
+      return { success: false, message: msg };
+    }
+  };
+
   const handleBookingCreated = (newBooking: Booking) => {
     if (adminToken) {
       setBookings((prev) => [newBooking, ...prev]);
@@ -385,7 +476,12 @@ export default function App() {
               isAdmin={Boolean(adminToken)}
               onAdminLogin={handleAdminLogin}
               onAdminLogout={handleAdminLogout}
+              onRefreshBookings={handleRefreshBookings}
               onUpdateStatus={handleUpdateBookingStatus}
+              onUpdatePaymentStatus={handleUpdatePaymentStatus}
+              onDeleteBooking={handleDeleteBooking}
+              onGetInetQuote={handleGetInetQuote}
+              onProvisionInet={handleProvisionInet}
               onOpenNewBookingModal={handleOpenBooking}
             />
 

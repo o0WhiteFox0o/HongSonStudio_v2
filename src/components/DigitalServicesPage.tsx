@@ -16,10 +16,13 @@ import {
   ShieldCheck,
   Zap,
   Headphones,
-  ExternalLink
+  ExternalLink,
+  Copy,
+  QrCode,
+  Download
 } from 'lucide-react';
 import { DIGITAL_SERVICE_PLANS, STUDIO_CONTACT } from '../data/mockData';
-import type { DigitalServiceCategory, DigitalServicePlan, Booking } from '../types';
+import type { DigitalServiceCategory, DigitalServicePlan, Booking, PaymentConfig } from '../types';
 import { formatVnd } from '../utils/format';
 
 const POPULAR_TLDS = ['.vn', '.com', '.com.vn', '.net', '.org', '.studio'];
@@ -80,9 +83,34 @@ export const DigitalServicesPage: React.FC<DigitalServicesPageProps> = ({
   const [organization, setOrganization] = useState<string>('');
   const [attachedDomain, setAttachedDomain] = useState<string>('');
   const [notes, setNotes] = useState<string>('');
+  // .VN domain registrant fields (only shown for .vn domains so customer fills once)
+  const [registrantType, setRegistrantType] = useState<'individual' | 'organization'>('individual');
+  const [registrantIdNumber, setRegistrantIdNumber] = useState<string>('');
+  const [registrantBirthDate, setRegistrantBirthDate] = useState<string>('');
+  const [registrantGender, setRegistrantGender] = useState<'M' | 'F'>('M');
+  const [registrantAddress, setRegistrantAddress] = useState<string>('');
+  const [registrantCity, setRegistrantCity] = useState<string>('Cần Thơ');
+
   const [orderSubmitting, setOrderSubmitting] = useState<boolean>(false);
   const [orderError, setOrderError] = useState<string>('');
   const [completedOrder, setCompletedOrder] = useState<Booking | null>(null);
+
+  // VietQR payment config & post-order state
+  const [paymentConfig, setPaymentConfig] = useState<PaymentConfig | null>(null);
+  const [copiedField, setCopiedField] = useState<string | null>(null);
+  const [claimingPayment, setClaimingPayment] = useState<boolean>(false);
+  const [paymentClaimed, setPaymentClaimed] = useState<boolean>(false);
+
+  useEffect(() => {
+    fetch('/api/payment-config')
+      .then((res) => res.json())
+      .then((json) => {
+        if (json.success && json.data) {
+          setPaymentConfig(json.data);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (initialDomainOrder?.domain) {
@@ -188,6 +216,7 @@ export const DigitalServicesPage: React.FC<DigitalServicesPageProps> = ({
 
   const openDomainOrderModal = (item: DomainCheckResult) => {
     setCompletedOrder(null);
+    setPaymentClaimed(false);
     setOrderError('');
     setAttachedDomain(item.domain);
     setPendingOrder({
@@ -204,6 +233,7 @@ export const DigitalServicesPage: React.FC<DigitalServicesPageProps> = ({
     const discountRate = billingMonths === 24 ? 0.9 : 1;
     const total = Math.round(plan.priceMonthlyVnd * billingMonths * discountRate);
     setCompletedOrder(null);
+    setPaymentClaimed(false);
     setOrderError('');
     setPendingOrder({
       serviceType: plan.category,
@@ -218,6 +248,9 @@ export const DigitalServicesPage: React.FC<DigitalServicesPageProps> = ({
     });
   };
 
+  const isVnDomainOrder =
+    pendingOrder?.serviceType === 'domain' && Boolean(pendingOrder.domainName?.toLowerCase().endsWith('.vn'));
+
   const handleSubmitOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!pendingOrder) return;
@@ -225,6 +258,11 @@ export const DigitalServicesPage: React.FC<DigitalServicesPageProps> = ({
 
     if (!clientName.trim() || !phone.trim() || !email.trim()) {
       setOrderError('Vui lòng điền đầy đủ Họ tên, Số điện thoại và Email.');
+      return;
+    }
+
+    if (isVnDomainOrder && (!registrantIdNumber.trim() || !registrantAddress.trim())) {
+      setOrderError('Tên miền .vn cần Số CCCD/MST và Địa chỉ chủ thể để kích hoạt ngay trên iNET.');
       return;
     }
 
@@ -243,12 +281,23 @@ export const DigitalServicesPage: React.FC<DigitalServicesPageProps> = ({
           domainName: pendingOrder.serviceType === 'domain' ? pendingOrder.domainName : attachedDomain,
           billingMonths: pendingOrder.billingMonths,
           quotedDomainPriceVnd: pendingOrder.serviceType === 'domain' ? pendingOrder.totalPriceVnd : undefined,
+          domainRegistrant: isVnDomainOrder
+            ? {
+                type: registrantType,
+                idNumber: registrantIdNumber.trim(),
+                birthDate: registrantType === 'individual' ? registrantBirthDate.trim() : undefined,
+                gender: registrantType === 'individual' ? registrantGender : undefined,
+                address: registrantAddress.trim(),
+                city: registrantCity.trim()
+              }
+            : undefined,
           notes
         })
       });
       const json = await res.json();
       if (json.success && json.data) {
         setCompletedOrder(json.data);
+        setPaymentClaimed(false);
         onOrderCreated?.(json.data);
       } else {
         setOrderError(json.message || 'Có lỗi xảy ra khi gửi đơn đăng ký.');
@@ -258,6 +307,41 @@ export const DigitalServicesPage: React.FC<DigitalServicesPageProps> = ({
     } finally {
       setOrderSubmitting(false);
     }
+  };
+
+  const handleCopyText = (key: string, value: string) => {
+    navigator.clipboard?.writeText(value).catch(() => {});
+    setCopiedField(key);
+    window.setTimeout(() => setCopiedField(null), 1800);
+  };
+
+  const handleClaimPayment = async () => {
+    if (!completedOrder || claimingPayment || paymentClaimed) return;
+    setClaimingPayment(true);
+    try {
+      const res = await fetch(`/api/orders/${encodeURIComponent(completedOrder.id)}/payment-claimed`, {
+        method: 'POST'
+      });
+      const json = await res.json();
+      if (json.success) {
+        setPaymentClaimed(true);
+      }
+    } catch {
+      // ignore transient error
+    } finally {
+      setClaimingPayment(false);
+    }
+  };
+
+  const getVietQrImageUrl = (order: Booking): string | null => {
+    if (!paymentConfig?.enabled || order.totalPriceVnd <= 0) return null;
+    const params = new URLSearchParams();
+    params.set('amount', String(Math.round(order.totalPriceVnd)));
+    params.set('addInfo', order.id);
+    if (paymentConfig.accountName) params.set('accountName', paymentConfig.accountName);
+    return `https://img.vietqr.io/image/${encodeURIComponent(paymentConfig.bankId)}-${encodeURIComponent(
+      paymentConfig.accountNo
+    )}-${encodeURIComponent(paymentConfig.template || 'compact2')}.png?${params.toString()}`;
   };
 
   const filteredPlans = DIGITAL_SERVICE_PLANS.filter((p) => p.category === activeCategory);
@@ -756,34 +840,130 @@ export const DigitalServicesPage: React.FC<DigitalServicesPageProps> = ({
             </div>
 
             {completedOrder ? (
-              <div className="p-6 space-y-5">
-                <div className="text-center pb-4 border-b border-zinc-200">
-                  <div className="w-12 h-12 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center mx-auto mb-3">
-                    <Check className="w-6 h-6" />
+              <div className="p-6 space-y-4 max-h-[82vh] overflow-y-auto">
+                <div className="text-center pb-3 border-b border-zinc-200">
+                  <div className="w-11 h-11 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center mx-auto mb-2.5">
+                    <Check className="w-5 h-5" />
                   </div>
-                  <h3 className="text-lg font-display font-bold text-[#111111]">
+                  <h3 className="text-base font-display font-bold text-[#111111]">
                     Đã Ghi Nhận Đơn Đăng Ký!
                   </h3>
-                  <div className="inline-block mt-2 px-3.5 py-1 bg-[#111111] text-white rounded font-mono font-bold text-xs tracking-wider">
+                  <div className="inline-block mt-1.5 px-3.5 py-1 bg-[#111111] text-white rounded font-mono font-bold text-xs tracking-wider">
                     {completedOrder.id}
                   </div>
                 </div>
 
-                <div className="space-y-2 text-xs">
-                  <div className="flex justify-between py-1.5 border-b border-zinc-100">
+                {/* VietQR Instant Payment Card */}
+                {(() => {
+                  const qrUrl = getVietQrImageUrl(completedOrder);
+                  if (!qrUrl || !paymentConfig) return null;
+                  return (
+                    <div className="p-4 rounded-xl bg-[#FAFAFA] border border-zinc-200 space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 text-xs font-display font-bold text-[#111111] uppercase">
+                          <QrCode className="w-4 h-4 text-[#E31E24]" />
+                          <span>Quét VietQR Thanh Toán Nhanh</span>
+                        </div>
+                        <a
+                          href={qrUrl}
+                          download={`VietQR_${completedOrder.id}.png`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-[11px] font-semibold text-zinc-600 hover:text-[#E31E24] inline-flex items-center gap-1"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          <span>Tải QR</span>
+                        </a>
+                      </div>
+
+                      <div className="bg-white p-3 rounded-lg border border-zinc-200 flex justify-center">
+                        <img
+                          src={qrUrl}
+                          alt={`Mã VietQR thanh toán đơn ${completedOrder.id}`}
+                          className="w-52 h-auto object-contain"
+                        />
+                      </div>
+
+                      <div className="space-y-1.5 text-xs">
+                        <div className="flex items-center justify-between gap-2 py-1 border-b border-zinc-200/70">
+                          <span className="text-zinc-500">Ngân hàng:</span>
+                          <span className="font-bold text-[#111111]">
+                            {paymentConfig.bankId}
+                            {paymentConfig.accountName ? ` · ${paymentConfig.accountName}` : ''}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-2 py-1 border-b border-zinc-200/70">
+                          <span className="text-zinc-500">Số tài khoản:</span>
+                          <button
+                            type="button"
+                            onClick={() => handleCopyText('acc', paymentConfig.accountNo)}
+                            className="font-mono font-bold text-[#111111] hover:text-[#E31E24] inline-flex items-center gap-1.5"
+                          >
+                            <span>{paymentConfig.accountNo}</span>
+                            <Copy className="w-3.5 h-3.5" />
+                            {copiedField === 'acc' && <span className="text-[10px] text-emerald-600">Đã copy</span>}
+                          </button>
+                        </div>
+                        <div className="flex items-center justify-between gap-2 py-1 border-b border-zinc-200/70">
+                          <span className="text-zinc-500">Nội dung CK:</span>
+                          <button
+                            type="button"
+                            onClick={() => handleCopyText('memo', completedOrder.id)}
+                            className="font-mono font-bold text-[#E31E24] hover:underline inline-flex items-center gap-1.5"
+                          >
+                            <span>{completedOrder.id}</span>
+                            <Copy className="w-3.5 h-3.5" />
+                            {copiedField === 'memo' && <span className="text-[10px] text-emerald-600">Đã copy</span>}
+                          </button>
+                        </div>
+                        <div className="flex items-center justify-between gap-2 pt-1">
+                          <span className="font-bold text-[#111111]">Số tiền:</span>
+                          <span className="font-mono font-extrabold text-base text-[#E31E24] tabular-nums">
+                            {formatVnd(completedOrder.totalPriceVnd)}
+                          </span>
+                        </div>
+                      </div>
+
+                      {paymentClaimed ? (
+                        <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 flex items-center gap-2 font-medium">
+                          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                          <span>Đã báo chuyển khoản! Kỹ thuật viên đang kiểm tra và sẽ kích hoạt ngay cho bạn.</span>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={handleClaimPayment}
+                          disabled={claimingPayment}
+                          className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-display font-bold uppercase tracking-wider rounded transition-colors flex items-center justify-center gap-2"
+                        >
+                          {claimingPayment ? (
+                            <>
+                              <Loader2 className="w-4 h-4 animate-spin" />
+                              <span>Đang Gửi Xác Nhận...</span>
+                            </>
+                          ) : (
+                            <>
+                              <CheckCircle2 className="w-4 h-4" />
+                              <span>Tôi Đã Chuyển Khoản</span>
+                            </>
+                          )}
+                        </button>
+                      )}
+                    </div>
+                  );
+                })()}
+
+                <div className="space-y-1.5 text-xs">
+                  <div className="flex justify-between py-1 border-b border-zinc-100">
                     <span className="text-zinc-500">Dịch vụ:</span>
                     <span className="font-semibold text-[#111111] text-right">{completedOrder.packageName}</span>
                   </div>
-                  <div className="flex justify-between py-1.5 border-b border-zinc-100">
+                  <div className="flex justify-between py-1 border-b border-zinc-100">
                     <span className="text-zinc-500">Khách hàng:</span>
-                    <span className="font-semibold text-[#111111]">{completedOrder.clientName}</span>
+                    <span className="font-semibold text-[#111111]">{completedOrder.clientName} · {completedOrder.phone}</span>
                   </div>
-                  <div className="flex justify-between py-1.5 border-b border-zinc-100">
-                    <span className="text-zinc-500">Số điện thoại:</span>
-                    <span className="font-mono text-[#111111]">{completedOrder.phone}</span>
-                  </div>
-                  {completedOrder.totalPriceVnd > 0 && (
-                    <div className="flex justify-between py-2">
+                  {!getVietQrImageUrl(completedOrder) && completedOrder.totalPriceVnd > 0 && (
+                    <div className="flex justify-between py-1.5">
                       <span className="font-bold text-[#111111]">Tổng dự kiến:</span>
                       <span className="font-mono font-extrabold text-base text-[#E31E24]">
                         {formatVnd(completedOrder.totalPriceVnd)}
@@ -792,20 +972,22 @@ export const DigitalServicesPage: React.FC<DigitalServicesPageProps> = ({
                   )}
                 </div>
 
-                <p className="text-xs text-zinc-600 bg-[#FAFAFA] p-3.5 rounded border border-zinc-200 leading-relaxed">
-                  Kỹ thuật viên Hồng Sơn Studio sẽ liên hệ qua Zalo/Hotline trong vòng <strong>15 phút</strong> để xác nhận thông tin đăng ký và kích hoạt dịch vụ ngay cho bạn.
-                </p>
+                {!getVietQrImageUrl(completedOrder) && (
+                  <p className="text-xs text-zinc-600 bg-[#FAFAFA] p-3.5 rounded border border-zinc-200 leading-relaxed">
+                    Kỹ thuật viên Hồng Sơn Studio sẽ liên hệ qua Zalo/Hotline trong vòng <strong>15 phút</strong> để xác nhận thông tin đăng ký và kích hoạt dịch vụ ngay cho bạn.
+                  </p>
+                )}
 
                 <button
                   type="button"
                   onClick={() => setPendingOrder(null)}
-                  className="w-full py-3 bg-[#111111] hover:bg-[#E31E24] text-white text-xs font-display font-bold uppercase tracking-wider rounded transition-colors"
+                  className="w-full py-2.5 bg-[#111111] hover:bg-[#E31E24] text-white text-xs font-display font-bold uppercase tracking-wider rounded transition-colors"
                 >
                   Đóng Cửa Sổ
                 </button>
               </div>
             ) : (
-              <form onSubmit={handleSubmitOrder} className="p-6 space-y-4">
+              <form onSubmit={handleSubmitOrder} className="p-6 space-y-4 max-h-[82vh] overflow-y-auto">
                 {/* Summary banner */}
                 <div className="p-4 rounded-lg bg-[#FAFAFA] border border-zinc-200 flex items-center justify-between gap-3">
                   <div>
@@ -876,6 +1058,114 @@ export const DigitalServicesPage: React.FC<DigitalServicesPageProps> = ({
                     />
                   </div>
                 </div>
+
+                {isVnDomainOrder && (
+                  <div className="p-3.5 rounded-lg bg-[#FAFAFA] border border-zinc-200 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-display font-bold uppercase tracking-wider text-[#111111]">
+                        Thông tin chủ thể tên miền .VN
+                      </span>
+                      <div className="inline-flex rounded border border-zinc-300 bg-white overflow-hidden text-[11px]">
+                        <button
+                          type="button"
+                          onClick={() => setRegistrantType('individual')}
+                          className={`px-2.5 py-1 font-semibold ${
+                            registrantType === 'individual' ? 'bg-[#111111] text-white' : 'text-zinc-600'
+                          }`}
+                        >
+                          Cá nhân
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setRegistrantType('organization')}
+                          className={`px-2.5 py-1 font-semibold ${
+                            registrantType === 'organization' ? 'bg-[#111111] text-white' : 'text-zinc-600'
+                          }`}
+                        >
+                          Tổ chức
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-semibold text-[#111111] mb-1">
+                          {registrantType === 'organization' ? 'Mã số thuế *' : 'Số CCCD / CMND *'}
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={registrantIdNumber}
+                          onChange={(e) => setRegistrantIdNumber(e.target.value)}
+                          placeholder={registrantType === 'organization' ? 'VD: 1602163557' : 'VD: 092099001234'}
+                          className="w-full bg-white border border-zinc-300 rounded px-3 py-2 text-xs text-[#111111] focus:outline-none focus:border-[#E31E24]"
+                        />
+                      </div>
+
+                      {registrantType === 'individual' ? (
+                        <div className="grid grid-cols-2 gap-2">
+                          <div>
+                            <label className="block text-xs font-semibold text-[#111111] mb-1">Ngày sinh</label>
+                            <input
+                              type="date"
+                              value={registrantBirthDate}
+                              onChange={(e) => setRegistrantBirthDate(e.target.value)}
+                              className="w-full bg-white border border-zinc-300 rounded px-2 py-2 text-xs text-[#111111] focus:outline-none focus:border-[#E31E24]"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-xs font-semibold text-[#111111] mb-1">Giới tính</label>
+                            <select
+                              value={registrantGender}
+                              onChange={(e) => setRegistrantGender(e.target.value === 'F' ? 'F' : 'M')}
+                              className="w-full bg-white border border-zinc-300 rounded px-2 py-2 text-xs text-[#111111] focus:outline-none focus:border-[#E31E24]"
+                            >
+                              <option value="M">Nam</option>
+                              <option value="F">Nữ</option>
+                            </select>
+                          </div>
+                        </div>
+                      ) : (
+                        <div>
+                          <label className="block text-xs font-semibold text-[#111111] mb-1">Tỉnh / Thành phố</label>
+                          <input
+                            type="text"
+                            value={registrantCity}
+                            onChange={(e) => setRegistrantCity(e.target.value)}
+                            placeholder="VD: Cần Thơ"
+                            className="w-full bg-white border border-zinc-300 rounded px-3 py-2 text-xs text-[#111111] focus:outline-none focus:border-[#E31E24]"
+                          />
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div className={registrantType === 'individual' ? 'sm:col-span-2' : 'sm:col-span-3'}>
+                        <label className="block text-xs font-semibold text-[#111111] mb-1">Địa chỉ chủ thể *</label>
+                        <input
+                          type="text"
+                          required
+                          value={registrantAddress}
+                          onChange={(e) => setRegistrantAddress(e.target.value)}
+                          placeholder="VD: 162 Phạm Ngũ Lão, Ninh Kiều"
+                          className="w-full bg-white border border-zinc-300 rounded px-3 py-2 text-xs text-[#111111] focus:outline-none focus:border-[#E31E24]"
+                        />
+                      </div>
+                      {registrantType === 'individual' && (
+                        <div>
+                          <label className="block text-xs font-semibold text-[#111111] mb-1">Tỉnh / TP</label>
+                          <input
+                            type="text"
+                            value={registrantCity}
+                            onChange={(e) => setRegistrantCity(e.target.value)}
+                            placeholder="Cần Thơ"
+                            className="w-full bg-white border border-zinc-300 rounded px-3 py-2 text-xs text-[#111111] focus:outline-none focus:border-[#E31E24]"
+                          />
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
 
                 {pendingOrder.serviceType !== 'domain' && (
                   <div>

@@ -15,7 +15,15 @@ import {
   CLIENT_REVIEWS,
   DIGITAL_SERVICE_PLANS
 } from './src/data/mockData.ts';
-import type { Booking, BookingStatus } from './src/types/index.ts';
+import type { Booking, BookingStatus, DomainRegistrantInfo, PaymentStatus } from './src/types/index.ts';
+import {
+  getPaymentConfigFromEnv,
+  isSmtpConfigured,
+  isTelegramConfigured,
+  notifyInetProvisioned,
+  notifyNewOrder,
+  notifyPaymentClaimed
+} from './src/server/notifications.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -31,9 +39,43 @@ const PORT = cliPort || (isProd && process.env.PORT ? parseInt(process.env.PORT,
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'hongson2026';
 const INET_API_KEY = (process.env.INET_API_KEY || '').trim();
 const INET_API_BASE = 'https://developers.inet.vn/api/gateway/v1';
+const INET_REGISTER_PATH = (process.env.INET_REGISTER_PATH || '/reseller/domains/register').trim() || '/reseller/domains/register';
 const MAX_CREWS_PER_DAY = 3;
 const VALID_STATUSES: BookingStatus[] = ['pending', 'confirmed', 'in_progress', 'completed', 'cancelled'];
+const VALID_PAYMENT_STATUSES: PaymentStatus[] = ['unpaid', 'customer_paid', 'paid'];
 const DEFAULT_DOMAIN_TLDS = ['.vn', '.com', '.com.vn', '.net', '.org', '.studio'];
+
+function sanitizeRegistrant(raw: unknown): DomainRegistrantInfo | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const obj = raw as Record<string, unknown>;
+  const type = obj.type === 'organization' ? 'organization' : 'individual';
+  const idNumber = typeof obj.idNumber === 'string' ? obj.idNumber.trim().slice(0, 40) : '';
+  const birthDate = typeof obj.birthDate === 'string' ? obj.birthDate.trim().slice(0, 20) : '';
+  const gender = obj.gender === 'F' ? 'F' : obj.gender === 'M' ? 'M' : undefined;
+  const address = typeof obj.address === 'string' ? obj.address.trim().slice(0, 200) : '';
+  const city = typeof obj.city === 'string' ? obj.city.trim().slice(0, 80) : '';
+
+  if (!idNumber && !birthDate && !address && !city) return undefined;
+  return {
+    type,
+    ...(idNumber ? { idNumber } : {}),
+    ...(birthDate ? { birthDate } : {}),
+    ...(gender ? { gender } : {}),
+    ...(address ? { address } : {}),
+    ...(city ? { city } : {})
+  };
+}
+
+function extractDomainFromBooking(booking: Booking): string | null {
+  if (booking.domainName && isValidDomainName(booking.domainName.toLowerCase())) {
+    return booking.domainName.toLowerCase();
+  }
+  if (booking.packageId.startsWith('domain-')) {
+    const candidate = booking.packageId.slice('domain-'.length).trim().toLowerCase();
+    if (isValidDomainName(candidate)) return candidate;
+  }
+  return null;
+}
 
 // Simple in-memory rate limiter for public domain lookup (30 req / minute per IP)
 const domainRateMap = new Map<string, { count: number; resetAt: number }>();
@@ -185,6 +227,10 @@ app.get('/api/digital-plans', (_req, res) => {
   res.json({ success: true, data: DIGITAL_SERVICE_PLANS });
 });
 
+app.get('/api/payment-config', (_req, res) => {
+  res.json({ success: true, data: getPaymentConfigFromEnv() });
+});
+
 // Create digital infrastructure order (Domain / Hosting / Email / Cloud VPS)
 app.post('/api/digital-orders', async (req, res) => {
   const {
@@ -197,6 +243,7 @@ app.post('/api/digital-orders', async (req, res) => {
     domainName,
     billingMonths,
     quotedDomainPriceVnd,
+    domainRegistrant,
     notes
   } = req.body ?? {};
 
@@ -233,6 +280,7 @@ app.post('/api/digital-orders', async (req, res) => {
   let basePriceVnd = 0;
   let totalPriceVnd = 0;
   let timeSlot = '12 Tháng';
+  let normalizedDomain: string | undefined;
 
   if (serviceType === 'domain') {
     const cleanDomain = typeof domainName === 'string' ? domainName.trim().toLowerCase() : '';
@@ -246,6 +294,7 @@ app.post('/api/digital-orders', async (req, res) => {
       typeof quotedDomainPriceVnd === 'number' && Number.isFinite(quotedDomainPriceVnd) && quotedDomainPriceVnd > 0
         ? Math.round(quotedDomainPriceVnd)
         : 0;
+    normalizedDomain = cleanDomain;
     packageId = `domain-${cleanDomain}`;
     packageName = `Đăng Ký Tên Miền: ${cleanDomain}`;
     basePriceVnd = safePrice;
@@ -259,6 +308,9 @@ app.post('/api/digital-orders', async (req, res) => {
         message: 'Gói dịch vụ số không tồn tại.'
       });
     }
+    if (typeof domainName === 'string' && domainName.trim()) {
+      normalizedDomain = domainName.trim().toLowerCase();
+    }
     packageId = matchedPlan.id;
     packageName = `${matchedPlan.name} (${months} tháng)`;
     basePriceVnd = matchedPlan.priceMonthlyVnd * months;
@@ -269,9 +321,11 @@ app.post('/api/digital-orders', async (req, res) => {
   const cleanDomainNote =
     typeof domainName === 'string' && domainName.trim() ? `Tên miền gắn kèm: ${domainName.trim()}. ` : '';
   const userNotes = typeof notes === 'string' ? notes.trim() : '';
+  const cleanRegistrant = sanitizeRegistrant(domainRegistrant);
 
   const newOrder: Booking = {
     id: generateBookingId().replace('HS-', 'HS-SO-'),
+    orderCategory: 'digital',
     clientName: trimmedName.slice(0, 120),
     phone: trimmedPhone.slice(0, 30),
     email: trimmedEmail.slice(0, 120),
@@ -279,6 +333,8 @@ app.post('/api/digital-orders', async (req, res) => {
     eventType: 'Dịch Vụ Số & Hạ Tầng iNET',
     packageId,
     packageName,
+    ...(normalizedDomain ? { domainName: normalizedDomain } : {}),
+    billingMonths: months,
     eventDate: new Date().toISOString().split('T')[0],
     timeSlot,
     location: 'Triển khai trực tuyến (Hệ thống iNET)',
@@ -288,6 +344,12 @@ app.post('/api/digital-orders', async (req, res) => {
     totalPriceVnd,
     notes: `${cleanDomainNote}${userNotes}`.trim().slice(0, 1000),
     status: 'pending',
+    paymentStatus: 'unpaid',
+    ...(cleanRegistrant ? { domainRegistrant: cleanRegistrant } : {}),
+    inetProvision: {
+      status: 'not_started',
+      ...(normalizedDomain ? { domainName: normalizedDomain } : {})
+    },
     createdAt: new Date().toISOString(),
     crewAssigned: {
       dp: 'Nguyễn Hồng Sơn (Phụ trách Hạ tầng)',
@@ -298,11 +360,35 @@ app.post('/api/digital-orders', async (req, res) => {
 
   bookings.unshift(newOrder);
   await saveBookings();
+  notifyNewOrder(newOrder);
 
   res.status(201).json({
     success: true,
-    message: 'Gửi yêu cầu đăng ký dịch vụ số thành công! Hồng Sơn Studio sẽ xác nhận và kích hoạt trong vòng 15 phút.',
+    message: 'Gửi yêu cầu đăng ký dịch vụ số thành công! Quét mã VietQR để thanh toán và kích hoạt nhanh.',
     data: newOrder
+  });
+});
+
+// Public endpoint: customer clicks "Tôi đã chuyển khoản"
+app.post('/api/orders/:id/payment-claimed', async (req, res) => {
+  const { id } = req.params;
+  const booking = bookings.find((b) => b.id === id);
+  if (!booking) {
+    return res.status(404).json({ success: false, message: 'Không tìm thấy mã đơn hàng.' });
+  }
+  if (booking.status === 'cancelled') {
+    return res.status(400).json({ success: false, message: 'Đơn hàng này đã bị huỷ.' });
+  }
+  if (booking.paymentStatus !== 'paid') {
+    booking.paymentStatus = 'customer_paid';
+    booking.paymentClaimedAt = new Date().toISOString();
+    await saveBookings();
+    notifyPaymentClaimed(booking);
+  }
+  res.json({
+    success: true,
+    message: 'Đã ghi nhận thông báo chuyển khoản! Kỹ thuật viên sẽ kiểm tra và kích hoạt ngay.',
+    data: { id: booking.id, paymentStatus: booking.paymentStatus, paymentClaimedAt: booking.paymentClaimedAt }
   });
 });
 
@@ -415,6 +501,7 @@ app.post('/api/bookings', async (req, res) => {
 
   const newBooking: Booking = {
     id: generateBookingId(),
+    orderCategory: 'studio',
     clientName: trimmedName.slice(0, 120),
     phone: trimmedPhone.slice(0, 30),
     email: trimmedEmail.slice(0, 120),
@@ -431,6 +518,7 @@ app.post('/api/bookings', async (req, res) => {
     totalPriceVnd,
     notes: typeof notes === 'string' ? notes.trim().slice(0, 1000) : '',
     status: 'pending',
+    paymentStatus: 'unpaid',
     createdAt: new Date().toISOString(),
     crewAssigned: {
       dp: 'Nguyễn Hồng Sơn (Chờ duyệt phân công)',
@@ -441,6 +529,7 @@ app.post('/api/bookings', async (req, res) => {
 
   bookings.unshift(newBooking);
   await saveBookings();
+  notifyNewOrder(newBooking);
 
   res.status(201).json({
     success: true,
@@ -518,13 +607,234 @@ app.patch('/api/bookings/:id/status', requireAdmin, async (req, res) => {
   });
 });
 
+app.patch('/api/bookings/:id/payment', requireAdmin, async (req, res) => {
+  const { id } = req.params;
+  const { paymentStatus } = req.body ?? {};
+  const bookingIndex = bookings.findIndex((b) => b.id === id);
+  if (bookingIndex === -1) {
+    return res.status(404).json({ success: false, message: 'Không tìm thấy hồ sơ.' });
+  }
+  if (typeof paymentStatus !== 'string' || !VALID_PAYMENT_STATUSES.includes(paymentStatus as PaymentStatus)) {
+    return res.status(400).json({ success: false, message: 'Trạng thái thanh toán không hợp lệ.' });
+  }
+
+  bookings[bookingIndex].paymentStatus = paymentStatus as PaymentStatus;
+  if (paymentStatus === 'paid') {
+    bookings[bookingIndex].paidAt = new Date().toISOString();
+    if (bookings[bookingIndex].status === 'pending') {
+      bookings[bookingIndex].status = 'confirmed';
+    }
+  }
+  await saveBookings();
+
+  res.json({
+    success: true,
+    message: 'Cập nhật trạng thái thanh toán thành công.',
+    data: bookings[bookingIndex]
+  });
+});
+
+app.delete('/api/bookings/:id', requireAdmin, async (req, res) => {
+  const { id } = req.params;
+  const bookingIndex = bookings.findIndex((b) => b.id === id);
+  if (bookingIndex === -1) {
+    return res.status(404).json({ success: false, message: 'Không tìm thấy hồ sơ để xoá.' });
+  }
+  const [removed] = bookings.splice(bookingIndex, 1);
+  await saveBookings();
+  res.json({ success: true, message: `Đã xoá hồ sơ ${removed.id}.` });
+});
+
+// Admin: Get live reseller price quote from iNET before activating a domain
+app.get('/api/admin/inet/quote', requireAdmin, async (req, res) => {
+  if (!INET_API_KEY) {
+    return res.status(503).json({ success: false, message: 'Chưa cấu hình INET_API_KEY trên máy chủ.' });
+  }
+  const domain = typeof req.query.domain === 'string' ? req.query.domain.trim().toLowerCase() : '';
+  const period = Math.max(1, Math.min(10, parseInt(String(req.query.period || '1'), 10) || 1));
+  if (!isValidDomainName(domain)) {
+    return res.status(400).json({ success: false, message: 'Tên miền báo giá không hợp lệ.' });
+  }
+
+  try {
+    const url = `${INET_API_BASE}/reseller/prices/quote?serviceType=domain&action=register&name=${encodeURIComponent(domain)}&period=${period}`;
+    const resp = await fetch(url, {
+      headers: {
+        Authorization: `Bearer ${INET_API_KEY}`,
+        'Content-Type': 'application/json'
+      },
+      signal: AbortSignal.timeout(12_000)
+    });
+    const json = (await resp.json().catch(() => ({}))) as Record<string, unknown>;
+    if (!resp.ok || json.success === false) {
+      return res.status(resp.ok ? 400 : resp.status).json({
+        success: false,
+        message: String(json.message || json.error || 'Không lấy được báo giá đại lý từ iNET.'),
+        raw: json
+      });
+    }
+    return res.json({ success: true, domain, period, data: json.data ?? json });
+  } catch (err) {
+    console.error('Lỗi gọi iNET reseller quote:', err);
+    return res.status(502).json({ success: false, message: 'Không thể kết nối hệ thống báo giá iNET.' });
+  }
+});
+
+// Admin: 1-click provision domain order via iNET Reseller API
+app.post('/api/admin/orders/:id/provision-inet', requireAdmin, async (req, res) => {
+  if (!INET_API_KEY) {
+    return res.status(503).json({ success: false, message: 'Chưa cấu hình INET_API_KEY trên máy chủ.' });
+  }
+
+  const { id } = req.params;
+  const bookingIndex = bookings.findIndex((b) => b.id === id);
+  if (bookingIndex === -1) {
+    return res.status(404).json({ success: false, message: 'Không tìm thấy đơn hàng.' });
+  }
+
+  const booking = bookings[bookingIndex];
+  const domain = extractDomainFromBooking(booking);
+  if (!domain) {
+    return res.status(400).json({
+      success: false,
+      message: 'Đơn hàng này không phải đơn đăng ký tên miền. Vui lòng triển khai gói Hosting/VPS trên cổng iNET.'
+    });
+  }
+
+  if (booking.inetProvision?.status === 'success') {
+    return res.status(409).json({
+      success: false,
+      message: `Tên miền ${domain} đã được kích hoạt trước đó (${booking.inetProvision.orderId || 'thành công'}).`,
+      data: booking
+    });
+  }
+
+  const updatedRegistrant = sanitizeRegistrant(req.body?.domainRegistrant) || booking.domainRegistrant;
+  if (updatedRegistrant) {
+    booking.domainRegistrant = updatedRegistrant;
+  }
+
+  const isVnDomain = domain.endsWith('.vn');
+  if (isVnDomain && (!updatedRegistrant?.idNumber || !updatedRegistrant?.address)) {
+    return res.status(400).json({
+      success: false,
+      message: 'Tên miền .vn yêu cầu tối thiểu Số CCCD/MST và Địa chỉ chủ thể trước khi kích hoạt trên iNET.'
+    });
+  }
+
+  const period = booking.billingMonths === 24 ? 2 : 1;
+  const registerUrl = `${INET_API_BASE}${INET_REGISTER_PATH.startsWith('/') ? '' : '/'}${INET_REGISTER_PATH}`;
+
+  booking.inetProvision = {
+    ...(booking.inetProvision || {}),
+    status: 'processing',
+    domainName: domain
+  };
+  await saveBookings();
+
+  const payload = {
+    name: domain,
+    domainName: domain,
+    period,
+    contacts: {
+      registrant: {
+        name: booking.clientName,
+        organization: booking.organization || booking.clientName,
+        email: booking.email,
+        phone: booking.phone,
+        type: updatedRegistrant?.type || 'individual',
+        idNumber: updatedRegistrant?.idNumber || '',
+        birthDate: updatedRegistrant?.birthDate || '',
+        gender: updatedRegistrant?.gender || 'M',
+        address: updatedRegistrant?.address || 'Cần Thơ, Việt Nam',
+        city: updatedRegistrant?.city || 'Cần Thơ',
+        country: 'VN'
+      }
+    }
+  };
+
+  try {
+    const resp = await fetch(registerUrl, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${INET_API_KEY}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(20_000)
+    });
+
+    const json = (await resp.json().catch(() => ({}))) as {
+      success?: boolean;
+      message?: string;
+      error?: string;
+      data?: { id?: string; orderId?: string; domainId?: string };
+    };
+
+    if (!resp.ok || json.success === false) {
+      const errMsg = json.message || json.error || `iNET trả mã lỗi HTTP ${resp.status}.`;
+      booking.inetProvision = {
+        status: 'failed',
+        domainName: domain,
+        message: errMsg,
+        provisionedAt: new Date().toISOString()
+      };
+      await saveBookings();
+      return res.status(resp.ok ? 400 : resp.status).json({
+        success: false,
+        message: `Kích hoạt iNET chưa thành công: ${errMsg}`,
+        data: booking
+      });
+    }
+
+    const refId = String(json.data?.orderId || json.data?.domainId || json.data?.id || 'INET-OK');
+    booking.inetProvision = {
+      status: 'success',
+      domainName: domain,
+      orderId: refId,
+      message: 'Đã đăng ký tên miền thành công qua iNET Reseller API.',
+      provisionedAt: new Date().toISOString()
+    };
+    booking.status = 'completed';
+    if (booking.paymentStatus !== 'paid') {
+      booking.paymentStatus = 'paid';
+      booking.paidAt = new Date().toISOString();
+    }
+    await saveBookings();
+    notifyInetProvisioned(booking);
+
+    return res.json({
+      success: true,
+      message: `Kích hoạt thành công tên miền ${domain} trên iNET!`,
+      data: booking
+    });
+  } catch (err) {
+    console.error('Lỗi gọi API kích hoạt iNET:', err);
+    booking.inetProvision = {
+      status: 'failed',
+      domainName: domain,
+      message: 'Không thể kết nối đến iNET API Gateway.',
+      provisionedAt: new Date().toISOString()
+    };
+    await saveBookings();
+    return res.status(502).json({
+      success: false,
+      message: 'Lỗi kết nối đến máy chủ iNET khi kích hoạt tên miền.',
+      data: booking
+    });
+  }
+});
+
 // Health check
 app.get('/api/health', (_req, res) => {
   res.json({
     status: 'ok',
     port: PORT,
     env: isProd ? 'production' : 'development',
-    inetConfigured: Boolean(INET_API_KEY)
+    inetConfigured: Boolean(INET_API_KEY),
+    telegramConfigured: isTelegramConfigured(),
+    vietqrConfigured: getPaymentConfigFromEnv().enabled,
+    smtpConfigured: isSmtpConfigured()
   });
 });
 
